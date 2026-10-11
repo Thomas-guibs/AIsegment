@@ -110,14 +110,34 @@ function DashboardContent() {
   const [calcMethod, setCalcMethod] = useState<CalcMethod>("billed")
   const [expanded, setExpanded] = useState<Set<MetricKey>>(new Set())
   const [drawer, setDrawer] = useState<{ title: string; dealIds: string[] } | null>(null)
+  // Selected period keys. Empty set = show everything.
+  const [selected, setSelected] = useState<Set<string>>(new Set())
 
+  // Fetch a wide window once; the chip row narrows the visible columns
+  // client-side so switching selection never refetches.
   const fetchParams = useMemo(
-    () => ({ periodType, calcMethod, months: "12" }),
+    () => ({ periodType, calcMethod, months: periodType === "month" ? "18" : "24" }),
     [periodType, calcMethod]
   )
   const { data, loading, error, refetch } = useFetch<DashboardResponse>("/api/dashboard", fetchParams)
 
-  const periodsReversed = useMemo(() => (data?.periods ?? []).slice().reverse(), [data?.periods])
+  const allPeriods = useMemo(() => (data?.periods ?? []).slice().reverse(), [data?.periods])
+  const periodsReversed = useMemo(
+    () => (selected.size === 0 ? allPeriods : allPeriods.filter((p) => selected.has(p.key))),
+    [allPeriods, selected]
+  )
+
+  const changePeriodType = (p: PeriodType) => {
+    setPeriodType(p)
+    setSelected(new Set())
+  }
+  const togglePeriod = (key: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
 
   const toggleMetric = (k: MetricKey) => {
     setExpanded((prev) => {
@@ -143,7 +163,7 @@ function DashboardContent() {
             {(["month", "quarter", "year"] as const).map((p) => (
               <button
                 key={p}
-                onClick={() => setPeriodType(p)}
+                onClick={() => changePeriodType(p)}
                 className={cn(
                   "px-3 py-1.5 text-xs rounded-md transition-colors font-medium",
                   periodType === p ? "bg-accent text-white" : "text-text-secondary hover:text-text-primary"
@@ -178,6 +198,46 @@ function DashboardContent() {
           </div>
         </div>
       </div>
+
+      {allPeriods.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-text-muted mr-1">Afficher :</span>
+          <button
+            onClick={() => setSelected(new Set())}
+            className={cn(
+              "px-2.5 py-1 text-xs rounded-md border transition-colors",
+              selected.size === 0
+                ? "bg-accent text-white border-accent"
+                : "bg-card border-card-border text-text-secondary hover:text-text-primary"
+            )}
+          >
+            Tout
+          </button>
+          {allPeriods.map((p) => {
+            const on = selected.has(p.key)
+            return (
+              <button
+                key={p.key}
+                onClick={() => togglePeriod(p.key)}
+                aria-pressed={on}
+                className={cn(
+                  "px-2.5 py-1 text-xs rounded-md border transition-colors tabular-nums",
+                  on
+                    ? "bg-accent/15 text-accent border-accent/40 font-medium"
+                    : "bg-card border-card-border text-text-secondary hover:text-text-primary"
+                )}
+              >
+                {p.label}
+              </button>
+            )
+          })}
+          {selected.size > 0 && (
+            <span className="text-2xs text-text-muted ml-1">
+              {selected.size} sélectionné{selected.size > 1 ? "s" : ""}
+            </span>
+          )}
+        </div>
+      )}
 
       {data?.diagnostics && <DiagnosticsBanner d={data.diagnostics} />}
 

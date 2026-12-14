@@ -20,6 +20,7 @@ async function calendarFetch<T>(endpoint: string, params?: Record<string, string
   }
 
   const response = await fetch(url.toString(), {
+    cache: "no-store", // live data — never let the Next Data Cache freeze it
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",

@@ -37,6 +37,12 @@ export async function hubspotFetch<T>(endpoint: string, options: RequestOptions 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const response = await fetch(url.toString(), {
       method,
+      // Next 14 persists fetch() responses in the Data Cache by default — even
+      // POST searches inside `force-dynamic` GET route handlers — and never
+      // revalidates them. Each HubSpot page was frozen at a different date, so
+      // dashboards mixed fresh and weeks-old deals. HubSpot is always read live;
+      // the only cache is the 10-min in-memory one (cache.ts).
+      cache: "no-store",
       headers: {
         Authorization: `Bearer ${getAccessToken()}`,
         "Content-Type": "application/json",

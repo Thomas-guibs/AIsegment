@@ -12,6 +12,7 @@ async function intercomFetch<T>(endpoint: string, options?: { method?: string; b
   if (!token) throw new Error("INTERCOM_ACCESS_TOKEN not configured")
 
   const response = await fetch(`${INTERCOM_BASE_URL}${endpoint}`, {
+    cache: "no-store", // live data — never let the Next Data Cache freeze it
     method: options?.method ?? "GET",
     headers: {
       Authorization: `Bearer ${token}`,

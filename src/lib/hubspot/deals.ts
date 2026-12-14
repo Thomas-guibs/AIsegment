@@ -223,23 +223,33 @@ export async function enrichDealsWithCompanies(deals: Deal[]): Promise<Deal[]> {
       }
 
       if (companyIds.size > 0) {
-        const companiesResponse = await hubspotFetch<{
-          results: Array<{
-            id: string
-            properties: {
-              name: string
-              client_revenue_tiers?: string
-              code_pays_region?: string
-              lifecyclestage?: string
+        // 100 deals can reference MORE than 100 companies (partner + customer
+        // on the same deal) and HubSpot rejects batch reads over 100 inputs —
+        // the whole batch then lost its companies. Chunk the company ids.
+        type CompanyRow = {
+          id: string
+          properties: {
+            name: string
+            client_revenue_tiers?: string
+            code_pays_region?: string
+            lifecyclestage?: string
+          }
+        }
+        const companiesResponse: { results: CompanyRow[] } = { results: [] }
+        const allCompanyIds = Array.from(companyIds)
+        for (let j = 0; j < allCompanyIds.length; j += batchSize) {
+          const chunk = await hubspotFetch<{ results: CompanyRow[] }>(
+            "/crm/v3/objects/companies/batch/read",
+            {
+              method: "POST",
+              body: {
+                inputs: allCompanyIds.slice(j, j + batchSize).map((id) => ({ id })),
+                properties: ["name", "client_revenue_tiers", "code_pays_region", "lifecyclestage"],
+              },
             }
-          }>
-        }>("/crm/v3/objects/companies/batch/read", {
-          method: "POST",
-          body: {
-            inputs: Array.from(companyIds).map((id) => ({ id })),
-            properties: ["name", "client_revenue_tiers", "code_pays_region", "lifecyclestage"],
-          },
-        })
+          )
+          companiesResponse.results.push(...chunk.results)
+        }
 
         const companyNames = new Map<string, string>()
         const companyTiers = new Map<string, string>()
